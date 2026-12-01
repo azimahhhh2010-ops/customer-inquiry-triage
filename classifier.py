@@ -278,9 +278,12 @@ def _render_reply(msg: Email, category: str, config: dict[str, Any]) -> str | No
     for prefix in ("re: ", "fwd: ", "urgent - ", "urgent: "):
         if subject_short.startswith(prefix):
             subject_short = subject_short[len(prefix):]
+    # The template puts a full stop after the subject, so drop any the sender
+    # already ended with - otherwise the draft reads "... phase two cost?.".
+    subject_short = subject_short.strip().rstrip("?!.,;: ")
     return template.format(
         first_name=msg.first_name,
-        subject_short=subject_short.strip() or "your message",
+        subject_short=subject_short or "your message",
         company_name=config.get("company_name", "our team"),
         sla_hours=spec.get("sla_hours") or 24,
     )
