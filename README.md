@@ -1,0 +1,133 @@
+# Customer Inquiry Triage
+
+Sorts an inbox of customer email into categories, decides how urgent each message
+is, routes it to the right person, and drafts a reply for a human to approve.
+
+Built for small teams where one shared inbox receives sales leads, support
+tickets, billing disputes, job applications and spam, and someone has to read
+every message to work out which is which.
+
+## What it does
+
+| Input | Output |
+|---|---|
+| A folder of `.eml` files | `out/dashboard.html` — a report to look at |
+| | `out/triage.csv` — one row per message, opens in Excel |
+| | `out/triage.json` — for feeding into another system |
+
+For each message it produces: category, urgency, confidence, who to route it
+to, the SLA clock, extracted amounts / account numbers / deadlines, a drafted
+reply, and a flag when a human must look before anyone answers.
+
+On the 12 sample messages in `inbox/`, the offline engine gets 12/12 categories
+right, flags the three urgent messages, and holds back four for human review.
+
+## Running it
+
+```
+python triage.py                  # uses Claude if credentials exist, else keywords
+python triage.py --mode offline   # keyword engine: no network, no key, no install
+python triage.py --mode ai        # require Claude, fail loudly if unavailable
+python triage.py --open           # open the dashboard when finished
+```
+
+Other flags: `--inbox`, `--config`, `--out`, `--model`, `--limit`, `--quiet`.
+
+### Offline mode
+
+Runs on a clean Python 3.10+ install with nothing to install. Keyword scoring
+against `config.json`. Roughly 70–80% accurate on real mail — good enough for
+sorting, not good enough to answer unsupervised.
+
+### AI mode
+
+```
+pip install anthropic
+$env:ANTHROPIC_API_KEY = "sk-ant-..."
+python triage.py --mode ai
+```
+
+Uses the Messages API with a JSON schema (`output_config.format`), so the model
+cannot return anything but a valid routing decision. Effort is set to `low` —
+classification does not need deep reasoning, and low effort costs less and
+returns faster.
+
+Understands intent rather than keywords: it catches the message that says
+"quick question" but describes a production outage, and the message full of
+urgent language that is really a cold sales pitch.
+
+**Cost per 1,000 emails** (estimates, roughly 600 input + 400 output tokens each):
+
+| Model | Cost |
+|---|---|
+| `claude-opus-5-5` (default) | ~$10 |
+| `claude-haiku-5-5` | ~$0.26 |
+
+Change `model` in `config.json`. Opus is the default because it is the most
+capable; at high volume Haiku is ~40× cheaper and usually fine for sorting mail.
+Measure both on your own inbox before deciding.
+
+## Tests
+
+```
+python test_ai_mode.py
+```
+
+22 tests covering the Claude path with the API faked — no key, no network, no
+cost. They check the request shape, response parsing, that business rules
+override the model, that every API failure surfaces as a clean error rather
+than a stack trace, that one failed message mid-batch does not kill the run,
+and that email content is HTML-escaped before it reaches the dashboard.
+
+They do not prove a real API key works; that needs one real run.
+
+## Adapting it to a client
+
+Everything client-specific lives in `config.json` — no code changes:
+
+- **`categories`** — the buckets, their keywords, the owner's address, the SLA
+- **`urgency_signals` / `deescalation_signals`** — wording that raises or lowers urgency
+- **`review_rules`** — what always needs a human regardless of the classifier
+- **`reply_templates`** — the drafted replies, with `{first_name}` placeholders
+
+A new client is normally an hour of editing this file.
+
+## How it is put together
+
+```
+triage.py       CLI: load, classify, report
+classifier.py   email parsing + both classifiers, one shared result type
+report.py       CSV, JSON and the HTML dashboard
+config.json     all client-specific rules
+inbox/          sample messages
+```
+
+Both classifiers return the same `Triage` record, so the reporting layer does
+not know or care which one ran. That is what makes the fallback possible: if an
+API call fails halfway through a batch, that message is classified offline and
+the run continues instead of dying.
+
+## Design decisions worth knowing
+
+**Business rules override the classifier.** Billing mail and anything mentioning
+refunds, legal action or complaints is always held for a human — even when the
+model is confident and even when it says no human is needed. A classifier should
+sort mail; it has no business deciding a refund.
+
+**Nothing is sent automatically.** Replies are drafts. The system proposes; a
+person approves. This is deliberate and should stay that way until a client has
+watched it run for a few weeks.
+
+**Low confidence is reported, not hidden.** A message the engine is unsure about
+is marked as unsure. A triage tool that quietly misroutes is worse than no tool.
+
+## Limitations
+
+- Reads plain-text email bodies. HTML-only mail and attachments are ignored.
+- Reads a folder of files; it does not connect to an inbox. Connecting IMAP or
+  the Gmail API is roughly a day of work and is the usual first extension.
+- The offline engine's keywords are English. The AI engine handles other
+  languages, including replying in the sender's language.
+- Accuracy numbers above are from 12 sample messages, which is a demo, not an
+  evaluation. Measure on a few hundred real messages before quoting a number to
+  anyone.

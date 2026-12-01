@@ -1,0 +1,28 @@
+# Secrets - the whole reason this file matters.
+# An API key pushed to a public repo is scraped within minutes.
+.env
+.env.*
+*.key
+*.pem
+secrets.json
+credentials.json
+
+# Generated output - regenerate it with `python triage.py`
+out/
+
+# Python
+__pycache__/
+*.py[cod]
+*.egg-info/
+.venv/
+venv/
+env/
+.pytest_cache/
+
+# Editors and OS
+.vscode/
+.idea/
+*.swp
+.DS_Store
+Thumbs.db
+desktop.ini

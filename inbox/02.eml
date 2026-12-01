@@ -1,0 +1,16 @@
+From: Dmitri Volkov <dmitri@northline-logistics.io>
+To: hello@acme-ops.com
+Subject: URGENT - sync stopped working, orders are stuck
+Date: Mon, 24 Nov 2026 07:02:00 +0200
+
+This is urgent. Since last night's run our order sync has not pushed anything
+to the warehouse. We have 180 orders sitting in the queue and the warehouse
+team is idle. Error log says "authentication failed" on the connector.
+
+We are an existing customer (account NL-4471). Please look at this as soon as
+you see this message, every hour costs us money.
+
+Phone is +31 6 2200 1188, call me any time.
+
+Dmitri Volkov
+Head of Fulfilment, Northline Logistics
