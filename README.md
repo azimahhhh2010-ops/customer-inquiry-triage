@@ -3,6 +3,8 @@
 Sorts an inbox of customer email into categories, decides how urgent each message
 is, routes it to the right person, and drafts a reply for a human to approve.
 
+![Dashboard: 13 messages triaged, 4 urgent, 6 held for human review](docs/dashboard.jpg)
+
 Built for small teams where one shared inbox receives sales leads, support
 tickets, billing disputes, job applications and spam, and someone has to read
 every message to work out which is which.
