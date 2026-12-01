@@ -73,11 +73,12 @@ Measure both on your own inbox before deciding.
 python test_ai_mode.py
 ```
 
-22 tests covering the Claude path with the API faked — no key, no network, no
+26 tests covering the Claude path with the API faked — no key, no network, no
 cost. They check the request shape, response parsing, that business rules
-override the model, that every API failure surfaces as a clean error rather
-than a stack trace, that one failed message mid-batch does not kill the run,
-and that email content is HTML-escaped before it reaches the dashboard.
+override the model, that either engine can decline to classify, that every API
+failure surfaces as a clean error rather than a stack trace, that one failed
+message mid-batch does not kill the run, and that email content is HTML-escaped
+before it reaches the dashboard.
 
 They do not prove a real API key works; that needs one real run.
 
