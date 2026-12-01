@@ -188,6 +188,6 @@ is marked as unsure. A triage tool that quietly misroutes is worse than no tool.
   who requires OAuth, the Gmail or Graph API would be the next step.
 - The offline engine's keywords are English. The AI engine handles other
   languages, including replying in the sender's language.
-- Accuracy numbers above are from 12 sample messages, which is a demo, not an
+- Accuracy numbers above are from 13 sample messages, which is a demo, not an
   evaluation. Measure on a few hundred real messages before quoting a number to
   anyone.
