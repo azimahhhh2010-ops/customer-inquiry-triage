@@ -273,6 +273,36 @@ class TestBusinessRulesWin(Base):
         result = classifier.classify_ai(self.lead, self.config, client)
         self.assertTrue(result.needs_review)
 
+    def test_a_large_figure_is_held_even_when_everything_else_is_clean(self):
+        # 18,000 EUR in 11.eml. A deal that size gets a person, not a template.
+        big = next(m for m in self.emails if "Q1 audit" in m.subject)
+        client = FakeClient(_Response(payload(confidence=0.98, needs_human=False)))
+        result = classifier.classify_ai(big, self.config, client)
+        self.assertTrue(result.needs_review)
+        self.assertTrue(
+            any("threshold" in reason for reason in result.review_reasons),
+            f"expected an amount reason, got {result.review_reasons}",
+        )
+
+    def test_a_small_figure_is_not_held(self):
+        small = next(m for m in self.emails if "export my data" in m.subject)
+        client = FakeClient(_Response(payload(
+            category="support", confidence=0.95, needs_human=False,
+        )))
+        result = classifier.classify_ai(small, self.config, client)
+        self.assertFalse(result.needs_review)
+
+    def test_a_huge_figure_in_spam_is_still_ignored(self):
+        # 10.eml dangles $240,000. Spam is exempt, or every scam would page
+        # someone at 4am.
+        scam = next(m for m in self.emails if "Congratulations" in m.subject)
+        client = FakeClient(_Response(payload(
+            category="spam", confidence=0.99, needs_human=False,
+            suggested_reply="",
+        )))
+        result = classifier.classify_ai(scam, self.config, client)
+        self.assertFalse(result.needs_review)
+
     def test_spam_is_never_held_for_review(self):
         client = FakeClient(_Response(payload(
             category="spam", confidence=0.97, needs_human=False,

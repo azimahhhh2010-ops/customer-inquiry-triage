@@ -19,8 +19,14 @@ For each message it produces: category, urgency, confidence, who to route it
 to, the SLA clock, extracted amounts / account numbers / deadlines, a drafted
 reply, and a flag when a human must look before anyone answers.
 
-On the 12 sample messages in `inbox/`, the offline engine gets 12/12 categories
-right, flags the three urgent messages, and holds back four for human review.
+It copes with real mail, not just tidy samples: HTML-only messages are flattened
+to readable text, the quoted conversation below a reply is dropped before
+anything is classified or billed for, and overlong bodies are capped.
+
+On the 13 sample messages in `inbox/` — one of them a realistic HTML Outlook
+reply with a quoted thread and a tracking pixel — the offline engine gets 13/13
+categories right, flags the four urgent messages, and holds six for human
+review.
 
 ## Running it
 
@@ -102,7 +108,7 @@ python test_ai_mode.py
 python -m unittest discover -p "test_*.py"
 ```
 
-42 tests, no key, no network, no cost — the Claude API and the IMAP server are
+70 tests, no key, no network, no cost — the Claude API and the IMAP server are
 both faked.
 
 `test_ai_mode.py` checks the request shape, response parsing, that business
@@ -115,6 +121,13 @@ HTML-escaped before it reaches the dashboard.
 that raises on any mutating command, so a change that starts writing to a
 mailbox fails the suite instead of altering someone's inbox.
 
+`test_textclean.py` works on the shapes real mail arrives in — Outlook quote
+headers, Gmail "On … wrote:", style blocks, tracking pixels, malformed markup.
+Its regression tests come from a live bug: `<meta>` is a void tag with no
+closing tag, and treating it as "drop content until closed" silently swallowed
+the body of every Outlook message. The tidy HTML in the earlier tests did not
+catch it; one realistic sample did.
+
 They do not prove a real API key or a real mailbox works; that needs one real
 run of each.
 
@@ -124,7 +137,8 @@ Everything client-specific lives in `config.json` — no code changes:
 
 - **`categories`** — the buckets, their keywords, the owner's address, the SLA
 - **`urgency_signals` / `deescalation_signals`** — wording that raises or lowers urgency
-- **`review_rules`** — what always needs a human regardless of the classifier
+- **`review_rules`** — what always needs a human regardless of the classifier:
+  categories, trigger words, and a money threshold above which no draft is sent
 - **`reply_templates`** — the drafted replies, with `{first_name}` placeholders
 
 A new client is normally an hour of editing this file.
@@ -134,6 +148,7 @@ A new client is normally an hour of editing this file.
 ```
 triage.py       CLI: load, classify, report
 sources.py      where mail comes from - a folder, or IMAP (read-only)
+textclean.py    HTML to text, quoted-thread trimming, length capping
 classifier.py   message parsing + both classifiers, one shared result type
 report.py       CSV, JSON and the HTML dashboard
 config.json     all client-specific rules
@@ -161,7 +176,10 @@ is marked as unsure. A triage tool that quietly misroutes is worse than no tool.
 
 ## Limitations
 
-- Reads plain-text email bodies. HTML-only mail and attachments are ignored.
+- Attachments are ignored. A PDF invoice is not read, only the covering message.
+- The quoted-thread trimmer handles English, Spanish, French and Arabic reply
+  headers plus the Outlook block. Other clients may leave a thread in place —
+  harmless, just noisier.
 - IMAP reads at most 200 messages per run, and only reads — it does not send
   replies or file messages into folders. Sending is deliberately not built.
 - IMAP authenticates with a password or app password, not OAuth. For a client

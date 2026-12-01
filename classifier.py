@@ -20,6 +20,8 @@ from email.utils import parseaddr
 from pathlib import Path
 from typing import Any
 
+from textclean import clean_body
+
 # Order matters only for display.
 URGENCY_RANK = {"high": 2, "medium": 1, "low": 0}
 
@@ -151,15 +153,21 @@ def parse_message_bytes(raw: bytes, origin: str) -> Email:
     """
     msg = email.message_from_bytes(raw, policy=policy.default)
 
-    body_part = msg.get_body(preferencelist=("plain",))
+    # Plain text if the sender provided it, otherwise HTML - which most
+    # business mail is. Without the HTML branch the classifier reads markup.
+    body_part = msg.get_body(preferencelist=("plain", "html"))
     if body_part is not None:
+        is_html = body_part.get_content_subtype() == "html"
         try:
-            body = body_part.get_content()
+            content = body_part.get_content()
         except (LookupError, UnicodeDecodeError):
-            body = raw.decode("utf-8", errors="replace")
+            content = raw.decode("utf-8", errors="replace")
+        if not isinstance(content, str):
+            content = bytes(content).decode("utf-8", errors="replace")
     else:
         payload = msg.get_payload()
-        body = payload if isinstance(payload, str) else raw.decode("utf-8", "replace")
+        content = payload if isinstance(payload, str) else raw.decode("utf-8", "replace")
+        is_html = "<html" in content[:2000].lower()
 
     name, addr = parseaddr(msg.get("From", ""))
     return Email(
@@ -168,7 +176,7 @@ def parse_message_bytes(raw: bytes, origin: str) -> Email:
         sender_email=addr,
         subject=(msg.get("Subject") or "(no subject)").strip(),
         date=(msg.get("Date") or "").strip(),
-        body=body.strip(),
+        body=clean_body(content, is_html),
     )
 
 
@@ -206,7 +214,31 @@ def _extract_entities(msg: Email) -> tuple[list[str], list[str], list[str]]:
     return amounts, accounts, deadlines
 
 
-def _force_review(msg: Email, category: str, config: dict[str, Any]) -> list[str]:
+def _largest_amount(amounts: list[str]) -> float:
+    """The biggest figure mentioned, ignoring which currency it is in.
+
+    Converting currencies would mean live exchange rates for no benefit: the
+    rule is about order of magnitude, and 12,000 of anything is a big deal to
+    a small business.
+    """
+    biggest = 0.0
+    for text in amounts:
+        match = re.search(r"[\d,]+(?:\.\d{1,2})?", text)
+        if not match:
+            continue
+        try:
+            biggest = max(biggest, float(match.group(0).replace(",", "")))
+        except ValueError:
+            continue
+    return biggest
+
+
+def _force_review(
+    msg: Email,
+    category: str,
+    config: dict[str, Any],
+    amounts: list[str] | None = None,
+) -> list[str]:
     """Business rules that demand a human, whatever the classifier thinks.
 
     Money, legal and complaint handling are judgement calls. The classifier is
@@ -225,6 +257,15 @@ def _force_review(msg: Email, category: str, config: dict[str, Any]) -> list[str
     hits = [kw for kw in rules.get("trigger_keywords", []) if kw in text]
     if hits:
         reasons.append("mentions " + ", ".join(f"'{kw}'" for kw in hits[:3]))
+
+    threshold = rules.get("review_above_amount")
+    if threshold and amounts:
+        biggest = _largest_amount(amounts)
+        if biggest >= float(threshold):
+            reasons.append(
+                f"a figure of {biggest:,.0f} is at or above the "
+                f"{float(threshold):,.0f} review threshold"
+            )
     return reasons
 
 
@@ -334,7 +375,7 @@ def classify_offline(msg: Email, config: dict[str, Any]) -> Triage:
 
     # Flag what the engine is unsure about, plus whatever business rules say a
     # person must see regardless of the classifier's confidence.
-    review_reasons = _force_review(msg, top_category, config)
+    review_reasons = _force_review(msg, top_category, config, amounts)
     if confidence < 0.65:
         review_reasons.append(f"low confidence ({confidence:.0%})")
     if top_score < 4.0:
@@ -565,7 +606,7 @@ def classify_ai(
 
     # The same business rules apply to the AI engine. A model saying "no human
     # needed" does not override company policy on refunds and legal questions.
-    review_reasons = _force_review(msg, category, config)
+    review_reasons = _force_review(msg, category, config, amounts)
     if data["needs_human"]:
         review_reasons.insert(0, "flagged as a judgement call")
     if confidence < 0.65:

@@ -124,6 +124,8 @@
   "_review_note": "Business rules that force a human review no matter how confident the classifier is. Money and legal decisions should never be answered by an automated draft.",
   "review_rules": {
     "always_review_categories": ["billing", "unclassified"],
+    "_amount_note": "Any figure this size or larger gets a human before anyone replies. Currency is ignored on purpose - the point is the order of magnitude, not an exchange rate.",
+    "review_above_amount": 5000,
     "trigger_keywords": [
       "refund", "complaint", "legal", "lawyer", "solicitor", "dispute",
       "chargeback", "terminate", "cancel our", "breach", "gdpr",
