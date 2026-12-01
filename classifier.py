@@ -275,20 +275,21 @@ def classify_offline(msg: Email, config: dict[str, Any]) -> Triage:
 
     if top_score <= 0:
         # Nothing matched at all - do not guess, send it to a human.
-        fallback = config["categories"].get("support", {})
+        spec = config["categories"].get("unclassified", {})
         amounts, accounts, deadlines = _extract_entities(msg)
         return Triage(
             email=msg,
             category="unclassified",
-            category_label="Unclassified",
-            urgency="medium",
+            category_label=spec.get("label", "Unclassified"),
+            urgency=spec.get("base_urgency", "medium"),
             confidence=0.0,
-            owner=fallback.get("owner"),
-            sla_hours=fallback.get("sla_hours"),
+            owner=spec.get("owner"),
+            sla_hours=spec.get("sla_hours"),
             summary="No routing keywords matched. Needs a human to read it.",
             suggested_reply=None,
             needs_review=True,
             engine="offline",
+            review_reasons=["nothing matched - cannot route automatically"],
             amounts=amounts,
             account_refs=accounts,
             deadlines=deadlines,
@@ -383,8 +384,12 @@ CATEGORIES
   recruitment  job applications and candidate enquiries
   spam         cold mass outreach, scams, and anything selling to {company} that
                nobody asked for
+  unclassified a message that genuinely fits none of the above
 
 When a message spans two categories, pick the one the sender most wants answered.
+Reach for unclassified sparingly - only when no category above applies at all.
+If you are torn between two that do apply, choose the better fit and lower your
+confidence instead; that is what the confidence number is for.
 
 URGENCY - business impact on {company} or on a paying customer:
   high    a customer is blocked or losing money, or a sizeable deal needs an

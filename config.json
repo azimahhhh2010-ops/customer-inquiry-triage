@@ -81,6 +81,14 @@
         "wallet": 3, "expires today": 4, "2000+ clients": 4,
         "do not share this email": 4, "reply \"yes\"": 4, "follow up": 1
       }
+    },
+    "unclassified": {
+      "label": "Unclassified",
+      "owner": "hello@acme-ops.com",
+      "sla_hours": 8,
+      "base_urgency": "medium",
+      "_note": "Deliberately has no keywords, so the keyword engine can never score into this bucket - it lands here only when nothing else matched at all. The AI engine may choose it on purpose.",
+      "keywords": {}
     }
   },
 
@@ -115,7 +123,7 @@
 
   "_review_note": "Business rules that force a human review no matter how confident the classifier is. Money and legal decisions should never be answered by an automated draft.",
   "review_rules": {
-    "always_review_categories": ["billing"],
+    "always_review_categories": ["billing", "unclassified"],
     "trigger_keywords": [
       "refund", "complaint", "legal", "lawyer", "solicitor", "dispute",
       "chargeback", "terminate", "cancel our", "breach", "gdpr",
@@ -130,6 +138,7 @@
     "billing": "Hi {first_name},\n\nThanks for getting in touch about this. I have passed it to our billing team to review the charges on your account.\n\nWe will confirm the outcome within {sla_hours} hours.\n\nBest regards,\n{company_name} Billing",
     "partnership": "Hi {first_name},\n\nThanks for the proposal - this is interesting and worth a conversation.\n\nI will review the details and come back to you with thoughts shortly.\n\nBest regards,\n{company_name}",
     "recruitment": "Hi {first_name},\n\nThank you for your interest in joining us. We have received your application and added it to our pipeline.\n\nIf your background matches an open role we will be in touch.\n\nBest regards,\n{company_name}",
-    "spam": null
+    "spam": null,
+    "unclassified": null
   }
 }

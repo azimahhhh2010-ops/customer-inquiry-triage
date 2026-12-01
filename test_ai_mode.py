@@ -427,5 +427,44 @@ class TestReportsRenderFromAiResults(Base):
             self.assertIn("&lt;script&gt;", html)
 
 
+class TestUnclassifiedEscapeHatch(Base):
+    """Both engines must be able to say "I do not know"."""
+
+    def test_the_model_is_offered_the_escape_hatch(self):
+        client = FakeClient(_Response(payload()))
+        classifier.classify_ai(self.lead, self.config, client)
+        schema = client.messages.calls[0]["output_config"]["format"]["schema"]
+        self.assertIn("unclassified", schema["properties"]["category"]["enum"])
+
+    def test_unclassified_is_always_held_for_review(self):
+        # Even at 0.95 confidence with the model saying no human is needed:
+        # nobody can action a message that was never categorised.
+        client = FakeClient(_Response(payload(
+            category="unclassified", confidence=0.95, needs_human=False,
+            suggested_reply="",
+        )))
+        result = classifier.classify_ai(self.lead, self.config, client)
+        self.assertTrue(result.needs_review)
+        self.assertEqual(result.category_label, "Unclassified")
+        self.assertEqual(result.owner, "hello@acme-ops.com")
+
+    def test_offline_lands_there_when_nothing_matches(self):
+        blank = classifier.Email(
+            path="blank.eml", sender_name="Someone", sender_email="s@example.com",
+            subject="Hello", date="", body="Hello.",
+        )
+        result = classifier.classify_offline(blank, self.config)
+        self.assertEqual(result.category, "unclassified")
+        self.assertEqual(result.confidence, 0.0)
+        self.assertTrue(result.needs_review)
+        self.assertTrue(result.review_reasons)
+        self.assertIsNone(result.suggested_reply)
+
+    def test_the_keyword_engine_can_never_score_into_it(self):
+        # It has no keywords by design. If someone adds one to the config this
+        # test fails loudly, because the bucket would stop meaning "no match".
+        self.assertEqual(self.config["categories"]["unclassified"]["keywords"], {})
+
+
 if __name__ == "__main__":
     unittest.main(verbosity=2)
