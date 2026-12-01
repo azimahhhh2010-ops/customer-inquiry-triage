@@ -144,13 +144,11 @@ def load_config(path: Path) -> dict[str, Any]:
     return config
 
 
-def parse_email(path: Path) -> Email:
-    """Read one .eml / .txt file into an Email."""
-    try:
-        raw = path.read_bytes()
-    except OSError as exc:
-        raise TriageError(f"Could not read {path}: {exc}") from exc
+def parse_message_bytes(raw: bytes, origin: str) -> Email:
+    """Parse raw RFC822 bytes, whether they came from a file or an IMAP server.
 
+    `origin` is just a label for reports - a file path, or a folder and UID.
+    """
     msg = email.message_from_bytes(raw, policy=policy.default)
 
     body_part = msg.get_body(preferencelist=("plain",))
@@ -165,13 +163,22 @@ def parse_email(path: Path) -> Email:
 
     name, addr = parseaddr(msg.get("From", ""))
     return Email(
-        path=str(path),
+        path=origin,
         sender_name=name.strip('" '),
         sender_email=addr,
         subject=(msg.get("Subject") or "(no subject)").strip(),
         date=(msg.get("Date") or "").strip(),
         body=body.strip(),
     )
+
+
+def parse_email(path: Path) -> Email:
+    """Read one .eml / .txt file into an Email."""
+    try:
+        raw = path.read_bytes()
+    except OSError as exc:
+        raise TriageError(f"Could not read {path}: {exc}") from exc
+    return parse_message_bytes(raw, str(path))
 
 
 def load_inbox(inbox: Path) -> list[Email]:

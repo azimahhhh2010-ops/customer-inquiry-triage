@@ -11,7 +11,7 @@ every message to work out which is which.
 
 | Input | Output |
 |---|---|
-| A folder of `.eml` files | `out/dashboard.html` — a report to look at |
+| A live mailbox over IMAP, or a folder of `.eml` files | `out/dashboard.html` — a report to look at |
 | | `out/triage.csv` — one row per message, opens in Excel |
 | | `out/triage.json` — for feeding into another system |
 
@@ -32,6 +32,31 @@ python triage.py --open           # open the dashboard when finished
 ```
 
 Other flags: `--inbox`, `--config`, `--out`, `--model`, `--limit`, `--quiet`.
+
+### Reading a live mailbox
+
+```powershell
+$env:TRIAGE_IMAP_PASSWORD = "your-app-password"
+python triage.py --source imap --imap-host imap.gmail.com --imap-user you@gmail.com --imap-unseen --limit 50
+```
+
+Works with Gmail, Outlook, Zoho, Fastmail or a company mail server — it is
+plain IMAP from the standard library, not a provider-specific API.
+
+**It is strictly read-only.** The mailbox is opened with `readonly=True` and
+bodies are fetched with `BODY.PEEK[]`, so nothing is marked as read, moved,
+flagged or deleted. There is no flag to turn that off, and the test suite fails
+if any mutating IMAP command is ever issued. A triage tool that silently marks
+400 messages as read has destroyed how that team works.
+
+The password is read from `TRIAGE_IMAP_PASSWORD` and never accepted as a flag —
+a password on the command line lands in shell history and in process listings.
+
+Gmail and Outlook reject normal account passwords over IMAP. Turn on two-factor
+authentication and create an **app password**, then use that.
+
+IMAP flags: `--imap-folder` (default `INBOX`), `--imap-port`, `--imap-unseen`,
+`--imap-since YYYY-MM-DD`, `--imap-no-ssl` (local test servers only).
 
 ### Offline mode
 
@@ -73,14 +98,25 @@ Measure both on your own inbox before deciding.
 python test_ai_mode.py
 ```
 
-26 tests covering the Claude path with the API faked — no key, no network, no
-cost. They check the request shape, response parsing, that business rules
-override the model, that either engine can decline to classify, that every API
-failure surfaces as a clean error rather than a stack trace, that one failed
-message mid-batch does not kill the run, and that email content is HTML-escaped
-before it reaches the dashboard.
+```
+python -m unittest discover -p "test_*.py"
+```
 
-They do not prove a real API key works; that needs one real run.
+42 tests, no key, no network, no cost — the Claude API and the IMAP server are
+both faked.
+
+`test_ai_mode.py` checks the request shape, response parsing, that business
+rules override the model, that either engine can decline to classify, that
+every API failure surfaces as a clean error rather than a stack trace, that one
+failed message mid-batch does not kill the run, and that email content is
+HTML-escaped before it reaches the dashboard.
+
+`test_imap_source.py` checks the read-only guarantees against a fake server
+that raises on any mutating command, so a change that starts writing to a
+mailbox fails the suite instead of altering someone's inbox.
+
+They do not prove a real API key or a real mailbox works; that needs one real
+run of each.
 
 ## Adapting it to a client
 
@@ -97,7 +133,8 @@ A new client is normally an hour of editing this file.
 
 ```
 triage.py       CLI: load, classify, report
-classifier.py   email parsing + both classifiers, one shared result type
+sources.py      where mail comes from - a folder, or IMAP (read-only)
+classifier.py   message parsing + both classifiers, one shared result type
 report.py       CSV, JSON and the HTML dashboard
 config.json     all client-specific rules
 inbox/          sample messages
@@ -125,8 +162,10 @@ is marked as unsure. A triage tool that quietly misroutes is worse than no tool.
 ## Limitations
 
 - Reads plain-text email bodies. HTML-only mail and attachments are ignored.
-- Reads a folder of files; it does not connect to an inbox. Connecting IMAP or
-  the Gmail API is roughly a day of work and is the usual first extension.
+- IMAP reads at most 200 messages per run, and only reads — it does not send
+  replies or file messages into folders. Sending is deliberately not built.
+- IMAP authenticates with a password or app password, not OAuth. For a client
+  who requires OAuth, the Gmail or Graph API would be the next step.
 - The offline engine's keywords are English. The AI engine handles other
   languages, including replying in the sender's language.
 - Accuracy numbers above are from 12 sample messages, which is a demo, not an
