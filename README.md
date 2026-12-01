@@ -21,6 +21,8 @@ For each message it produces: category, urgency, confidence, who to route it
 to, the SLA clock, extracted amounts / account numbers / deadlines, a drafted
 reply, and a flag when a human must look before anyone answers.
 
+![One triaged message with its drafted reply expanded](docs/message-and-draft.png)
+
 It copes with real mail, not just tidy samples: HTML-only messages are flattened
 to readable text, the quoted conversation below a reply is dropped before
 anything is classified or billed for, and overlong bodies are capped.
@@ -142,6 +144,8 @@ Everything client-specific lives in `config.json` — no code changes:
 - **`review_rules`** — what always needs a human regardless of the classifier:
   categories, trigger words, and a money threshold above which no draft is sent
 - **`reply_templates`** — the drafted replies, with `{first_name}` placeholders
+
+![The categories and review rules in config.json](docs/config-rules.png)
 
 A new client is normally an hour of editing this file.
 
